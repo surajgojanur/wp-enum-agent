@@ -126,6 +126,13 @@ class Report:
                 return u
         return None
 
+    def find_user(self, username: str) -> User | None:
+        """Public lookup (case-insensitive) for use by techniques."""
+        return self._find(username)
+
+    def has_user(self, username: str) -> bool:
+        return self._find(username) is not None
+
     def add_user(self, user: User) -> User:
         """Add a user or merge into the existing record; returns the live record."""
         existing = self._find(user.username)

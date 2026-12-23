@@ -16,6 +16,7 @@ import re
 
 import requests
 
+from .discovery import first_post_link
 from .http_client import HttpError, WpHttp
 from .models import Report
 
@@ -106,19 +107,9 @@ def _detect_permalinks(
     http: WpHttp, home: requests.Response, rest_base: str | None, rest_state: str
 ) -> str | None:
     """Derive permalink style from a real post URL (REST first, then homepage HTML)."""
-    if rest_state == "open" and rest_base:
-        try:
-            r = http.get(f"{rest_base}/wp/v2/posts?per_page=1")
-            if r.ok:
-                data = r.json()
-                if isinstance(data, list) and data:
-                    link = data[0].get("link", "") or ""
-                    if "?p=" in link or "?page_id=" in link:
-                        return "plain"
-                    if link:
-                        return "pretty"
-        except (HttpError, ValueError):
-            pass
+    link = first_post_link(http, rest_base, rest_state)
+    if link:
+        return "plain" if ("?p=" in link or "?page_id=" in link) else "pretty"
     body = home.text or ""
     if _PLAIN_POST_RE.search(body):
         return "plain"

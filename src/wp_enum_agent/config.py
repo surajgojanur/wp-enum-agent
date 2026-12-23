@@ -24,6 +24,7 @@ class Config:
     api_key: str | None = None
     base_url: str = DEFAULT_BASE_URL
     model: str = DEFAULT_MODEL
+    llm_user_agent: str = ""  # override for gateways that gate on User-Agent
     timeout: float = DEFAULT_TIMEOUT
     max_attempts: int = DEFAULT_MAX_ATTEMPTS
     max_steps: int = DEFAULT_MAX_STEPS
@@ -83,6 +84,7 @@ class Config:
                 "/"
             ),
             model=str(pick("model", "WP_ENUM_MODEL", default=DEFAULT_MODEL)),
+            llm_user_agent=str(pick("llm_user_agent", "WP_ENUM_LLM_UA", default="")),
             timeout=pick_num("timeout", "WP_ENUM_TIMEOUT", float, DEFAULT_TIMEOUT),
             max_attempts=pick_num(
                 "max_attempts", "WP_ENUM_MAX_ATTEMPTS", int, DEFAULT_MAX_ATTEMPTS

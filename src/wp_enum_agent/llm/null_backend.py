@@ -1,0 +1,112 @@
+"""Deterministic, no-API-key backend.
+
+Runs the same decision tree a language model would, so the tool works end-to-end
+with zero setup. It is the safety net (and the test oracle), not the headline: with
+a real key the HTTP backend adds genuine reasoning, unstructured interpretation and
+a written summary. Keeping this logic here also lets the agent fall back per-call if
+the LLM errors mid-run.
+"""
+
+from __future__ import annotations
+
+import re
+
+from .base import Action, LLMBackend
+
+_SLUG_RE = re.compile(r"/author/([A-Za-z0-9_.\-]+)/?")
+_USERNAME_RE = re.compile(r"username[^A-Za-z0-9]{0,4}([A-Za-z0-9_.\-]{2,60})", re.IGNORECASE)
+_BYLINE_RE = re.compile(r"\bby\s+([A-Z][A-Za-z0-9_.\- ]{1,40})", re.IGNORECASE)
+
+
+class NullBackend(LLMBackend):
+    label = "null (deterministic, no API key)"
+
+    def plan(self, state: dict, tools: list[str]) -> Action:
+        tried = set(state.get("techniques_tried", []))
+        rest_state = state.get("rest_state")
+
+        def available(name: str) -> bool:
+            return name in tools and name not in tried
+
+        if available("rest_api") and rest_state != "blocked":
+            return Action(
+                "rest_api", "REST /wp/v2/users is the highest-signal vector; try it first."
+            )
+        if available("author_archive"):
+            why = (
+                "REST is locked; fall back to author-archive ID probing."
+                if rest_state == "blocked"
+                else "Corroborate via author-archive and catch any postless users."
+            )
+            return Action("author_archive", why)
+        if available("oembed"):
+            return Action(
+                "oembed", "oEmbed can leak an author even when the users endpoint is locked."
+            )
+        if available("xmlrpc"):
+            return Action(
+                "xmlrpc", "Check xmlrpc.php (brute-force amplifier / extra attack surface)."
+            )
+        if state.get("has_unparsed") and available("interpret_unstructured"):
+            return Action(
+                "interpret_unstructured", "Some responses were unstructured; extract names."
+            )
+        if available("login_oracle"):
+            return Action(
+                "login_oracle", "Confirm candidate usernames via the wp-login error oracle."
+            )
+        if "bruteforce_admin" in tools and state.get("admin_user") and not state.get("bruteforced"):
+            return Action(
+                "bruteforce_admin", "Admin identified; attempt the capped password check."
+            )
+        return Action("finish", "No further actions worthwhile; compile the report.")
+
+    def interpret(self, text: str, hint: str = "") -> list[str]:
+        names: list[str] = []
+        for rx in (_SLUG_RE, _USERNAME_RE):
+            for m in rx.findall(text or ""):
+                cand = m.strip()
+                if cand and cand.lower() not in (n.lower() for n in names):
+                    names.append(cand)
+        return names
+
+    def summarize(self, report: dict) -> str:
+        users = report.get("users", [])
+        names = ", ".join(u["username"] for u in users) or "no users"
+        techniques = ", ".join(report.get("techniques_used", [])) or "none"
+        bf = report.get("bruteforce", {})
+        parts = [
+            (
+                f"Target {report.get('target')} was fingerprinted as "
+                f"{'WordPress ' + report['wp_version'] if report.get('wp_version') else 'WordPress'}."
+                if report.get("is_wordpress")
+                else f"Target {report.get('target')} did not appear to be WordPress."
+            ),
+        ]
+        if users:
+            parts.append(
+                f"Discovered {len(users)} user(s) ({names}) via {techniques}. "
+                "The slug exposed by these endpoints is the account's login name, "
+                "which enables targeted brute-force or phishing."
+            )
+        if bf.get("attempted"):
+            if bf.get("found"):
+                parts.append(
+                    f"A weak password was confirmed for '{bf.get('username')}' "
+                    "against the authorised target."
+                )
+            else:
+                reason = bf.get("stopped_reason")
+                parts.append(
+                    "No weak password was found"
+                    + (f" ({reason})" if reason else " within the attempt cap")
+                    + "."
+                )
+        if report.get("notes"):
+            caveats = [n for n in report["notes"] if "only users with a published post" in n]
+            if caveats:
+                parts.append(
+                    "Note: the REST endpoint only lists users with a published post, "
+                    "so additional accounts may exist."
+                )
+        return " ".join(parts)
