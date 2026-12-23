@@ -37,7 +37,11 @@ class Config:
         cls,
         cli: dict | None = None,
         env: dict | None = None,
-    ) -> "Config":
+    ) -> Config:
+        """Build a Config with precedence CLI flag > env var > default.
+
+        Note: ``extra_passwords`` is CLI-only (it is a list, not a scalar env var).
+        """
         cli = {k: v for k, v in (cli or {}).items() if v is not None}
         env = os.environ if env is None else env
 
@@ -50,6 +54,21 @@ class Config:
                     return val
             return default
 
+        def pick_bool(cli_key: str, *env_keys: str, default=False) -> bool:
+            val = pick(cli_key, *env_keys, default=None)
+            if val is None:
+                return default
+            if isinstance(val, bool):
+                return val
+            return str(val).strip().lower() in ("1", "true", "yes", "on")
+
+        def pick_num(cli_key: str, env_key: str, cast, default):
+            raw = pick(cli_key, env_key, default=default)
+            try:
+                return cast(raw)
+            except (TypeError, ValueError):
+                raise ValueError(f"Invalid value for {env_key}: {raw!r}") from None
+
         target = pick("target", "WP_ENUM_TARGET")
         if not target:
             raise ValueError("A target URL is required (--target or WP_ENUM_TARGET).")
@@ -60,14 +79,18 @@ class Config:
             target=str(target).rstrip("/"),
             backend=str(pick("backend", "WP_ENUM_LLM", default="auto")).lower(),
             api_key=api_key or None,
-            base_url=str(pick("base_url", "WP_ENUM_BASE_URL", default=DEFAULT_BASE_URL)).rstrip("/"),
+            base_url=str(pick("base_url", "WP_ENUM_BASE_URL", default=DEFAULT_BASE_URL)).rstrip(
+                "/"
+            ),
             model=str(pick("model", "WP_ENUM_MODEL", default=DEFAULT_MODEL)),
-            timeout=float(pick("timeout", "WP_ENUM_TIMEOUT", default=DEFAULT_TIMEOUT)),
-            max_attempts=int(pick("max_attempts", "WP_ENUM_MAX_ATTEMPTS", default=DEFAULT_MAX_ATTEMPTS)),
-            max_steps=int(pick("max_steps", "WP_ENUM_MAX_STEPS", default=DEFAULT_MAX_STEPS)),
-            json_output=bool(cli.get("json_output", False)),
-            verify_tls=not bool(cli.get("insecure", False)),
-            verbose=bool(cli.get("verbose", False)),
+            timeout=pick_num("timeout", "WP_ENUM_TIMEOUT", float, DEFAULT_TIMEOUT),
+            max_attempts=pick_num(
+                "max_attempts", "WP_ENUM_MAX_ATTEMPTS", int, DEFAULT_MAX_ATTEMPTS
+            ),
+            max_steps=pick_num("max_steps", "WP_ENUM_MAX_STEPS", int, DEFAULT_MAX_STEPS),
+            json_output=pick_bool("json_output", "WP_ENUM_JSON"),
+            verify_tls=not pick_bool("insecure", "WP_ENUM_INSECURE"),
+            verbose=pick_bool("verbose", "WP_ENUM_VERBOSE"),
             extra_passwords=list(cli.get("extra_passwords") or []),
         )
         if cfg.backend not in ("auto", "http", "null"):

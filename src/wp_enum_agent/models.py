@@ -9,6 +9,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 from enum import IntEnum
+from typing import Any
 
 
 class Confidence(IntEnum):
@@ -23,6 +24,10 @@ class Confidence(IntEnum):
     HIGH = 3
 
     def __str__(self) -> str:  # nicer output in tables / JSON
+        return self.name.lower()
+
+    def __format__(self, spec: str) -> str:
+        # IntEnum would otherwise format as the int in f-strings ("1" not "low").
         return self.name.lower()
 
 
@@ -46,7 +51,7 @@ class User:
 
     def merge(self, other: User) -> None:
         """Fold another sighting of the same user into this record."""
-        self.confidence = Confidence(max(self.confidence, other.confidence))
+        self.confidence = max(self.confidence, other.confidence)
         if not self.display_name and other.display_name:
             self.display_name = other.display_name
         if self.user_id is None and other.user_id is not None:
@@ -61,7 +66,7 @@ class User:
             if ev not in self.evidence:
                 self.evidence.append(ev)
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "username": self.username,
             "display_name": self.display_name,
@@ -82,7 +87,7 @@ class BruteforceResult:
     attempts: int = 0
     stopped_reason: str | None = None  # e.g. "lockout detected"
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "attempted": self.attempted,
             "username": self.username,
@@ -99,9 +104,13 @@ class Report:
     """The full result of one run; serialises straight to the JSON output."""
 
     target: str
-    scanned_at: str = field(default_factory=lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-    is_wordpress: bool | None = None
+    scanned_at: str = field(
+        default_factory=lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    )
+    is_wordpress: bool | None = None  # None = unknown/unreachable; False = reachable, not WP
     rest_base: str | None = None
+    rest_state: str | None = None  # "open" | "blocked" | "absent" | None
+    wp_version: str | None = None
     permalinks: str | None = None  # "pretty" | "plain" | None
     techniques_used: list[str] = field(default_factory=list)
     users: list[User] = field(default_factory=list)
@@ -145,12 +154,14 @@ class Report:
                 return u
         return None
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "target": self.target,
             "scanned_at": self.scanned_at,
             "is_wordpress": self.is_wordpress,
             "rest_base": self.rest_base,
+            "rest_state": self.rest_state,
+            "wp_version": self.wp_version,
             "permalinks": self.permalinks,
             "techniques_used": self.techniques_used,
             "users": [u.to_dict() for u in self.users],
