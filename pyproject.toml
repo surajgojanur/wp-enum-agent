@@ -1,0 +1,41 @@
+[project]
+name = "wp-enum-agent"
+version = "0.1.0"
+description = "AI-driven WordPress user-enumeration agent (enumerate -> confirm -> exploit)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Suraj Gojanur" }]
+dependencies = [
+    "requests>=2.31",
+    "rich>=13.7",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "responses>=0.25",
+    "ruff>=0.5",
+    "black>=24.0",
+]
+
+[project.scripts]
+wp-enum-agent = "wp_enum_agent.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.black]
+line-length = 100
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
