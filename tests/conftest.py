@@ -35,6 +35,26 @@ _XMLRPC_METHODS = (
     "</data></array></value></param></params></methodResponse>"
 )
 
+# A multicall response on modern WordPress: auth is aborted after the first wrong
+# password, so every entry is a fault. multicall_login must therefore MISS and the
+# agent must fall back to the reliable form login (which is what we want to exercise).
+_XMLRPC_MULTICALL_FAULT = (
+    "<?xml version='1.0'?><methodResponse><params><param><value><array><data>"
+    "<value><struct>"
+    "<member><name>faultCode</name><value><int>403</int></value></member>"
+    "<member><name>faultString</name><value><string>Incorrect username or password.</string>"
+    "</value></member>"
+    "</struct></value>"
+    "</data></array></value></param></params></methodResponse>"
+)
+
+
+def _xmlrpc(request):
+    body = request.body or ""
+    if "system.multicall" in body:
+        return (200, {}, _XMLRPC_MULTICALL_FAULT)  # mitigated: no crack via multicall
+    return (200, {}, _XMLRPC_METHODS)  # system.listMethods introspection
+
 
 def _form_field(body, key):
     for part in (body or "").split("&"):
@@ -44,8 +64,14 @@ def _form_field(body, key):
     return ""
 
 
-def register_full_wp(responses, *, known=("admin", "jane"), correct_pw="admin123"):
-    """Register a complete, self-consistent fake WordPress for end-to-end agent tests."""
+def register_full_wp(
+    responses, *, known=("admin", "jane"), correct_pw="admin123", users_non_json=False
+):
+    """Register a complete, self-consistent fake WordPress for end-to-end agent tests.
+
+    With ``users_non_json=True`` the /wp/v2/users endpoint returns an HTML interstitial
+    (e.g. a security plugin) instead of JSON, so the agent's interpret path is exercised.
+    """
     responses.add(responses.GET, f"{BASE}/wp-json", json={"name": "Site"}, status=200)
     responses.add(responses.GET, f"{BASE}/wp-login.php", body=LOGIN_FORM, status=200)
     responses.add(
@@ -54,15 +80,24 @@ def register_full_wp(responses, *, known=("admin", "jane"), correct_pw="admin123
         json=[{"link": "http://wp.test/hello-world/"}],
         status=200,
     )
-    responses.add(
-        responses.GET,
-        f"{BASE}/wp-json/wp/v2/users",
-        json=[
-            {"id": 1, "slug": "admin", "name": "Admin"},
-            {"id": 2, "slug": "jane", "name": "Jane"},
-        ],
-        status=200,
-    )
+    if users_non_json:
+        responses.add(
+            responses.GET,
+            f"{BASE}/wp-json/wp/v2/users",
+            body="<html><body>Access blocked by security plugin. user: ghost_admin</body></html>",
+            status=200,
+            content_type="text/html",
+        )
+    else:
+        responses.add(
+            responses.GET,
+            f"{BASE}/wp-json/wp/v2/users",
+            json=[
+                {"id": 1, "slug": "admin", "name": "Admin"},
+                {"id": 2, "slug": "jane", "name": "Jane"},
+            ],
+            status=200,
+        )
     responses.add(
         responses.GET,
         f"{BASE}/wp-json/oembed/1.0/embed",
@@ -93,4 +128,4 @@ def register_full_wp(responses, *, known=("admin", "jane"), correct_pw="admin123
         return (200, {}, tmpl.format(u=user))
 
     responses.add_callback(responses.POST, f"{BASE}/wp-login.php", callback=login)
-    responses.add(responses.POST, f"{BASE}/xmlrpc.php", body=_XMLRPC_METHODS, status=200)
+    responses.add_callback(responses.POST, f"{BASE}/xmlrpc.php", callback=_xmlrpc)

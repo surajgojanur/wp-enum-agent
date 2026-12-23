@@ -91,9 +91,11 @@ class NullBackend(LLMBackend):
     def summarize(self, report: dict) -> str:
         users = report.get("users", [])
         names = ", ".join(u["username"] for u in users) or "no users"
+        # List only techniques that actually produced a user (xmlrpc enumerates nobody;
+        # interpret only when it recovered a name), preserving execution order.
+        producing = {src for u in users for src in u.get("sources", [])}
         enum_techniques = (
-            ", ".join(t for t in report.get("techniques_used", []) if t != "bruteforce_admin")
-            or "none"
+            ", ".join(t for t in report.get("techniques_used", []) if t in producing) or "none"
         )
         bf = report.get("bruteforce", {})
         version = report.get("wp_version") or ""

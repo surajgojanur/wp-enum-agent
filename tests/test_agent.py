@@ -96,3 +96,22 @@ def test_llm_error_falls_back_to_null():
     assert report.is_wordpress is True
     assert {u.username for u in report.users} >= {"admin", "jane"}
     assert report.summary  # null summarizer carried the run
+
+
+class InterpretingBackend(ScriptedBackend):
+    """A backend whose interpret() recovers a name a regex would miss."""
+
+    def interpret(self, text, hint=""):
+        return ["ghost_admin"] if "ghost_admin" in text else []
+
+
+@responses.activate
+def test_interpret_chain_recovers_name_from_unstructured_body():
+    # /wp/v2/users returns an HTML interstitial, not JSON -> rest_api stashes it in
+    # report.unparsed -> the interpret tool hands it to the LLM -> a LOW user appears.
+    register_full_wp(responses, users_non_json=True)
+    report = _run(InterpretingBackend(["rest_api", "interpret_unstructured"]))
+    ghost = report.find_user("ghost_admin")
+    assert ghost is not None
+    assert str(ghost.confidence) == "low"
+    assert "interpret_unstructured" in ghost.sources

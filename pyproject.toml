@@ -4,7 +4,8 @@ version = "0.1.0"
 description = "AI-driven WordPress user-enumeration agent (enumerate -> confirm -> exploit)."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Suraj Gojanur" }]
 dependencies = [
     "requests>=2.31",

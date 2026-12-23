@@ -135,7 +135,10 @@ class HttpBackend(LLMBackend):
         system = (
             "You are a penetration tester writing the findings summary for a WordPress "
             "user-enumeration test. Write 2-4 clear sentences: what was found, how, the "
-            "security impact, and one honest limitation. No preamble, no markdown."
+            "security impact, and honest limitations. If users were found, state that the "
+            "enumerated name is a probable login (the slug/user_nicename), not a guaranteed "
+            "one, and that the anonymous REST endpoint only lists users with a published "
+            "post. No preamble, no markdown."
         )
         user = json.dumps(report, indent=2, default=str)[:6000]
         return self._call(system, user, max_tokens=800).strip()

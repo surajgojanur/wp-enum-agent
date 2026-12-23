@@ -223,18 +223,31 @@ class Agent:
         if not report.users:
             return summary
         slug_sources = {"rest_api", "author_archive", "oembed"}
-        caveats: list[str] = []
+        low = summary.lower()
+        # Each caveat is skipped if the summary already conveys it, detected by a
+        # distinctive phrase (so a differently-worded LLM summary isn't duplicated).
+        caveats: list[tuple[tuple[str, ...], str]] = []
         if any(slug_sources & set(u.sources) for u in report.users):
             caveats.append(
-                "the enumerated name is the account slug (user_nicename), a probable login "
-                "but not a guaranteed one"
+                (
+                    ("user_nicename", "probable login", "not a guaranteed", "not guaranteed"),
+                    (
+                        "the enumerated name is the account slug (user_nicename), a probable "
+                        "login but not a guaranteed one"
+                    ),
+                )
             )
         if any("rest_api" in u.sources for u in report.users):
             caveats.append(
-                "the unauthenticated REST endpoint only lists users with a published post, "
-                "so a postless admin can be missed there"
+                (
+                    ("published post", "postless", "with a post"),
+                    (
+                        "the unauthenticated REST endpoint only lists users with a published "
+                        "post, so a postless admin can be missed there"
+                    ),
+                )
             )
-        missing = [c for c in caveats if c.split(",")[0][:24].lower() not in summary.lower()]
+        missing = [text for markers, text in caveats if not any(m in low for m in markers)]
         if missing:
             summary = summary.rstrip() + " Caveats: " + "; ".join(missing) + "."
         return summary

@@ -97,13 +97,18 @@ def multicall_login(http: WpHttp, username: str, passwords: list[str]) -> tuple[
     except ET.ParseError:
         return None, attempts
 
-    # Response is an array; each entry is a fault (wrong creds) or a success array.
+    # A multicall response is an array whose entries are, per call, EITHER a fault
+    # struct (wrong credentials) OR a one-element array wrapping the method's return
+    # value (a successful wp.getUsersBlogs). We require that success shape — a nested
+    # <array> and no faultCode — so a non-multicall body (e.g. a listMethods string
+    # array, or an error page) can never be misread as a cracked password.
     data = root.find("./params/param/value/array/data")
     if data is None:
         return None, attempts
     for idx, value in enumerate(data.findall("value")):
         is_fault = any((n.text or "") == "faultCode" for n in value.iter("name"))
-        if not is_fault and idx < len(passwords):
+        is_success = value.find("array") is not None and not is_fault
+        if is_success and idx < len(passwords):
             return passwords[idx], attempts
     return None, attempts
 

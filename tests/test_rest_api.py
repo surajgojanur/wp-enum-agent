@@ -50,10 +50,13 @@ def test_blocked_rest_skipped():
 
 
 @responses.activate
-def test_handles_non_json_gracefully():
+def test_handles_non_json_gracefully_and_captures_for_interpret():
     responses.add(
         responses.GET, f"{BASE}/wp-json/wp/v2/users", body="<html>nope</html>", status=200
     )
     ctx = _ctx()
     users = RestApiTechnique().run(ctx)  # must not raise
     assert users == []
+    # The unparseable body is stashed so the LLM interpret tool can try it later.
+    assert ctx.report.unparsed
+    assert "rest_api" in ctx.report.unparsed[0]
