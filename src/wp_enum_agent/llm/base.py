@@ -37,3 +37,10 @@ class LLMBackend:
 
     def summarize(self, report: dict) -> str:  # pragma: no cover - interface
         raise NotImplementedError
+
+    def suggest_passwords(self, context: dict) -> list[str]:
+        """Propose a few targeted password guesses from known names/site info.
+
+        Optional capability; the default proposes nothing. Backends override it.
+        """
+        return []

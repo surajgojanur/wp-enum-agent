@@ -115,6 +115,22 @@ class HttpBackend(LLMBackend):
             raise LLMError("interpret expected a JSON array")
         return [str(x).strip() for x in data if str(x).strip()]
 
+    def suggest_passwords(self, context: dict) -> list[str]:
+        system = (
+            "You are a red-team assistant for an AUTHORISED WordPress test. Given the "
+            "known usernames, display names and site title, propose up to 10 plausible "
+            "weak passwords a person might actually use (name+year, seasons, site name, "
+            "common patterns). Reply with ONLY a JSON array of strings."
+        )
+        user = json.dumps(context, default=str)[:2000]
+        try:
+            data = self._extract_json(self._call(system, user, max_tokens=400), array=True)
+        except LLMError:
+            return []
+        if not isinstance(data, list):
+            return []
+        return [str(x).strip() for x in data if str(x).strip()][:10]
+
     def summarize(self, report: dict) -> str:
         system = (
             "You are a penetration tester writing the findings summary for a WordPress "

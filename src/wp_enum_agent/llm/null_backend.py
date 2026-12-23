@@ -61,6 +61,24 @@ class NullBackend(LLMBackend):
             )
         return Action("finish", "No further actions worthwhile; compile the report.")
 
+    def suggest_passwords(self, context: dict) -> list[str]:
+        """Deterministic, name-derived guesses (no model needed)."""
+        import datetime
+
+        year = datetime.date.today().year
+        seeds: list[str] = []
+        for name in context.get("names", []):
+            base = str(name).split()[0] if name else ""
+            if not base or " " in base and len(base) < 2:
+                continue
+            cap = base.capitalize()
+            seeds += [f"{cap}@123", f"{cap}{year}", f"{cap}{year}!", f"{base}123", f"{cap}123!"]
+        out: list[str] = []
+        for s in seeds:
+            if s and s not in out:
+                out.append(s)
+        return out[:10]
+
     def interpret(self, text: str, hint: str = "") -> list[str]:
         names: list[str] = []
         for rx in (_SLUG_RE, _USERNAME_RE):
@@ -73,19 +91,25 @@ class NullBackend(LLMBackend):
     def summarize(self, report: dict) -> str:
         users = report.get("users", [])
         names = ", ".join(u["username"] for u in users) or "no users"
-        techniques = ", ".join(report.get("techniques_used", [])) or "none"
+        enum_techniques = (
+            ", ".join(t for t in report.get("techniques_used", []) if t != "bruteforce_admin")
+            or "none"
+        )
         bf = report.get("bruteforce", {})
+        version = report.get("wp_version") or ""
+        kind = (
+            version if version.lower().startswith("wordpress") else (f"WordPress {version}".strip())
+        )
         parts = [
             (
-                f"Target {report.get('target')} was fingerprinted as "
-                f"{'WordPress ' + report['wp_version'] if report.get('wp_version') else 'WordPress'}."
+                f"Target {report.get('target')} was fingerprinted as {kind}."
                 if report.get("is_wordpress")
                 else f"Target {report.get('target')} did not appear to be WordPress."
             ),
         ]
         if users:
             parts.append(
-                f"Discovered {len(users)} user(s) ({names}) via {techniques}. "
+                f"Discovered {len(users)} user(s) ({names}) via {enum_techniques}. "
                 "The slug exposed by these endpoints is the account's login name, "
                 "which enables targeted brute-force or phishing."
             )

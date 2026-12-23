@@ -117,6 +117,7 @@ class Report:
     bruteforce: BruteforceResult = field(default_factory=BruteforceResult)
     summary: str = ""
     notes: list[str] = field(default_factory=list)  # caveats surfaced during the run
+    unparsed: list[str] = field(default_factory=list)  # raw snippets awaiting LLM interpretation
 
     # -- user bookkeeping ---------------------------------------------------
     def _find(self, username: str) -> User | None:
