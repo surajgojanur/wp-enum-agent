@@ -93,6 +93,13 @@ class AuthorArchiveTechnique(Technique):
                             f"/?author={author_id} archive (display name '{title}'; "
                             "login not revealed)"
                         )
+                    else:
+                        # A real author archive whose markup defeats our regexes
+                        # (custom theme). Hand the page to the LLM interpreter.
+                        report.unparsed.append(
+                            f"[author_archive /?author={author_id}] author archive page "
+                            f"whose author name could not be parsed structurally:\n{body[:2000]}"
+                        )
 
             if slug:
                 found.append(

@@ -50,7 +50,11 @@ class RestApiTechnique(Technique):
             try:
                 data = resp.json()
             except ValueError:
-                report.note("rest_api: response was not valid JSON")
+                report.note("rest_api: response was not valid JSON; captured for AI interpretation")
+                report.unparsed.append(
+                    f"[rest_api {url}] 200 OK but body was not valid JSON "
+                    f"(possible HTML page or wrapped error):\n{(resp.text or '')[:2000]}"
+                )
                 break
             if not isinstance(data, list) or not data:
                 break

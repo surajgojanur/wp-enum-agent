@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 DEFAULT_BASE_URL = "https://agentrouter.org"
 DEFAULT_MODEL = "deepseek-v4.1-flash"
 DEFAULT_TIMEOUT = 10.0
-DEFAULT_MAX_ATTEMPTS = 20
+DEFAULT_MAX_ATTEMPTS = 40
 DEFAULT_MAX_STEPS = 12
 
 

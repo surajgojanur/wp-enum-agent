@@ -48,6 +48,11 @@ class OembedTechnique(Technique):
         try:
             data = resp.json()
         except ValueError:
+            # Non-JSON oEmbed (e.g. XML/HTML variant) — let the LLM try to read it.
+            ctx.report.unparsed.append(
+                f"[oembed {post_url}] oEmbed response was not JSON; "
+                f"look for an author/display name:\n{(resp.text or '')[:2000]}"
+            )
             return None
         if not isinstance(data, dict):
             return None

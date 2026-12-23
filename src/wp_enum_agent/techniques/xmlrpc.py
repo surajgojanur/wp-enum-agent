@@ -114,10 +114,13 @@ class XmlrpcTechnique(Technique):
     def run(self, ctx: TechniqueContext) -> list[User]:
         report = ctx.report
         enabled, methods = xmlrpc_status(ctx.http)
+        report.xmlrpc_enabled = enabled
         if not enabled:
+            report.xmlrpc_multicall = False
             report.note("xmlrpc: xmlrpc.php not enabled")
             return []
         amp = _MULTICALL in methods
+        report.xmlrpc_multicall = amp
         if amp:
             report.note(
                 "xmlrpc: xmlrpc.php enabled with system.multicall. Note: modern WordPress "

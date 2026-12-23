@@ -65,6 +65,13 @@ def render_console(report: Report, console: Console, *, verbose: bool = False) -
             reason = bf.stopped_reason or f"no match in {bf.attempts} attempt(s)"
             console.print(f"[bold]Brute-force[/]: {bf.username}: {reason}.")
 
+    if report.detections:
+        sev_color = {"high": "red", "medium": "yellow", "low": "cyan", "info": "dim"}
+        console.print("\n[bold]Misconfigurations[/]:")
+        for d in report.detections:
+            sev = d.get("severity", "info")
+            console.print(f"  [{sev_color.get(sev, 'white')}]▪ {sev.upper():6}[/] {d.get('title')}")
+
     if verbose and report.notes:
         console.print("\n[bold]Notes[/]:")
         for n in report.notes:

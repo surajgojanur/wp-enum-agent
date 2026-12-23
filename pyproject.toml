@@ -29,6 +29,9 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+wp_enum_agent = ["data/*.txt"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"

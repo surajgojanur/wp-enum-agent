@@ -13,6 +13,7 @@ from collections.abc import Callable
 
 from .bruteforce import bruteforce_login, build_password_list
 from .config import Config
+from .detections import run_detections
 from .fingerprint import fingerprint
 from .http_client import WpHttp
 from .llm.base import Action, LLMBackend, LLMError
@@ -54,23 +55,41 @@ class Agent:
         self._null = NullBackend()
 
     # -- public -------------------------------------------------------------
-    def run(self) -> Report:
-        http = WpHttp(self.cfg.target, timeout=self.cfg.timeout, verify_tls=self.cfg.verify_tls)
+    def run(self, http: WpHttp | None = None) -> Report:
+        if http is None:
+            http = WpHttp(self.cfg.target, timeout=self.cfg.timeout, verify_tls=self.cfg.verify_tls)
         report = Report(target=self.cfg.target)
         fingerprint(http, report)
         report.target = http.base_url  # reflect any canonical pin
 
-        if not report.is_wordpress:
-            report.summary = self._summarize(report)
-            return report
+        if report.is_wordpress:
+            self._loop(TechniqueContext(http=http, report=report), http, report)
+            run_detections(http, report)
 
-        ctx = TechniqueContext(http=http, report=report)
+        report.summary = self._summarize(report)
+        return report
+
+    def _loop(self, ctx: TechniqueContext, http: WpHttp, report: Report) -> None:
+        """Plan/execute until the planner finishes or the step budget runs out."""
         tried: set[str] = set()
-
         for step in range(1, self.cfg.max_steps + 1):
             tools = self._available_tools(report, tried)
             state = self._state(report, tried, step)
             action = self._plan(state, tools)
+
+            # Deterministic floor: never let the planner finish before the cheap,
+            # high-signal enumeration techniques have actually run. The AI still owns
+            # ordering, interpretation, password synthesis and the narrative — but a
+            # flaky/over-cautious model can't abort the scan to an empty report.
+            if action.tool == "finish":
+                pending = [t for t in self.techniques if t not in tried]
+                if pending:
+                    action = self._null.plan(state, tools)
+                    report.note(
+                        "agent: planner tried to finish early; continuing the deterministic "
+                        f"enumeration sweep ({', '.join(pending)} still pending)"
+                    )
+
             if self.on_step:
                 self.on_step(step, action)
             if action.tool == "finish":
@@ -78,18 +97,29 @@ class Agent:
             self._execute(action.tool, ctx, http, report)
             tried.add(action.tool)
 
-        report.summary = self._summarize(report)
-        return report
-
     # -- planning -----------------------------------------------------------
     def _available_tools(self, report: Report, tried: set[str]) -> list[str]:
         tools = [name for name in self.techniques if name not in tried]
         if report.unparsed and "interpret_unstructured" not in tried:
             tools.append("interpret_unstructured")
-        if report.admin_user() and "bruteforce_admin" not in tried:
+        if self._brute_target(report) and "bruteforce_admin" not in tried:
             tools.append("bruteforce_admin")
         tools.append("finish")
         return tools
+
+    def _brute_target(self, report: Report) -> User | None:
+        """The account to brute-force: the admin if identified, else the highest-confidence
+        user (lowest id breaks ties). Roles are not exposed anonymously, so on a site whose
+        admin is not user 1 we still test the strongest candidate rather than giving up."""
+        admin = report.admin_user()
+        if admin:
+            return admin
+        if not report.users:
+            return None
+        return min(
+            report.users,
+            key=lambda u: (-int(u.confidence), u.user_id if u.user_id else 1_000_000),
+        )
 
     def _plan(self, state: dict, tools: list[str]) -> Action:
         try:
@@ -127,6 +157,8 @@ class Agent:
             self._interpret(report)
         elif tool == "bruteforce_admin":
             self._bruteforce(http, report)
+        else:  # pragma: no cover - inputs are constrained to _available_tools
+            report.note(f"agent: ignored unknown tool '{tool}'")
 
     def _interpret(self, report: Report) -> None:
         snippets, report.unparsed = report.unparsed[:], []
@@ -150,17 +182,22 @@ class Agent:
         report.note(f"interpret_unstructured: recovered {total} name(s) from unstructured data")
 
     def _bruteforce(self, http: WpHttp, report: Report) -> None:
-        admin = report.admin_user()
-        if not admin:
-            report.note("bruteforce: no admin user identified; skipping")
+        target = self._brute_target(report)
+        if not target:
+            report.note("bruteforce: no user identified to target; skipping")
             return
-        if not any(r.lower() == "administrator" for r in admin.roles):
+        if report.admin_user() is target and target.user_id == 1:
             report.note(
-                f"bruteforce: targeting '{admin.username}' as the likely admin "
+                f"bruteforce: targeting '{target.username}' as the likely admin "
                 "(role not confirmable anonymously; inferred from user id 1)"
             )
+        elif report.admin_user() is None:
+            report.note(
+                f"bruteforce: no user id 1 / administrator role found; testing the "
+                f"highest-confidence account '{target.username}' instead"
+            )
         info = {
-            "username": admin.username,
+            "username": target.username,
             "names": [u.display_name or u.username for u in report.users],
             "wp_version": report.wp_version,
         }
@@ -169,12 +206,35 @@ class Agent:
         except LLMError:
             suggested = self._null.suggest_passwords(info)
         passwords = build_password_list(self.cfg.extra_passwords, suggested, self.cfg.max_attempts)
-        report.bruteforce = bruteforce_login(http, report, admin.username, passwords)
+        report.bruteforce = bruteforce_login(http, report, target.username, passwords)
         report.mark_technique("bruteforce_admin")
 
     # -- summary ------------------------------------------------------------
     def _summarize(self, report: Report) -> str:
         try:
-            return self.llm.summarize(report.to_dict())
+            summary = self.llm.summarize(report.to_dict())
         except LLMError:
-            return self._null.summarize(report.to_dict())
+            summary = self._null.summarize(report.to_dict())
+        return self._enforce_caveats(summary, report)
+
+    def _enforce_caveats(self, summary: str, report: Report) -> str:
+        """Guarantee the load-bearing caveats are present even if the (LLM) summary drops
+        them, so a run can never overclaim certainty it does not have."""
+        if not report.users:
+            return summary
+        slug_sources = {"rest_api", "author_archive", "oembed"}
+        caveats: list[str] = []
+        if any(slug_sources & set(u.sources) for u in report.users):
+            caveats.append(
+                "the enumerated name is the account slug (user_nicename), a probable login "
+                "but not a guaranteed one"
+            )
+        if any("rest_api" in u.sources for u in report.users):
+            caveats.append(
+                "the unauthenticated REST endpoint only lists users with a published post, "
+                "so a postless admin can be missed there"
+            )
+        missing = [c for c in caveats if c.split(",")[0][:24].lower() not in summary.lower()]
+        if missing:
+            summary = summary.rstrip() + " Caveats: " + "; ".join(missing) + "."
+        return summary

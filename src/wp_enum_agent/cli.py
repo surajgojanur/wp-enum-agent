@@ -21,12 +21,20 @@ def _load_dotenv(path: str = ".env") -> None:
     p = Path(path)
     if not p.exists():
         return
-    for line in p.read_text().splitlines():
-        line = line.strip()
+    for raw in p.read_text().splitlines():
+        line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
+        line = line.removeprefix("export ")
         key, _, value = line.partition("=")
-        os.environ.setdefault(key.strip(), value.strip())
+        key = key.strip()
+        value = value.strip()
+        if value and value[0] in "\"'" and value[-1] == value[0]:
+            value = value[1:-1]  # strip matching surrounding quotes, keep contents verbatim
+        elif " #" in value:
+            value = value.split(" #", 1)[0].rstrip()  # drop inline comment on unquoted values
+        if key:
+            os.environ.setdefault(key, value)
 
 
 def _parse_args(argv: list[str]) -> dict:
@@ -52,7 +60,7 @@ def _parse_args(argv: list[str]) -> dict:
     parser.add_argument("-v", "--verbose", action="store_true", help="Show per-step notes.")
     ns = parser.parse_args(argv)
 
-    cli: dict = {k: v for k, v in vars(ns).items() if v not in (None, False)}
+    cli: dict = {k: v for k, v in vars(ns).items() if v is not None and v is not False}
     if ns.passwords:
         cli["extra_passwords"] = [p.strip() for p in ns.passwords.split(",") if p.strip()]
         cli.pop("passwords", None)

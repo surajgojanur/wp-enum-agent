@@ -110,7 +110,7 @@ class NullBackend(LLMBackend):
         if users:
             parts.append(
                 f"Discovered {len(users)} user(s) ({names}) via {enum_techniques}. "
-                "The slug exposed by these endpoints is the account's login name, "
+                "The slug these endpoints expose is a probable login name, "
                 "which enables targeted brute-force or phishing."
             )
         if bf.get("attempted"):
@@ -126,11 +126,6 @@ class NullBackend(LLMBackend):
                     + (f" ({reason})" if reason else " within the attempt cap")
                     + "."
                 )
-        if report.get("notes"):
-            caveats = [n for n in report["notes"] if "only users with a published post" in n]
-            if caveats:
-                parts.append(
-                    "Note: the REST endpoint only lists users with a published post, "
-                    "so additional accounts may exist."
-                )
+        # Load-bearing caveats (slug != login, postless blind spot) are appended
+        # uniformly by the agent's _enforce_caveats, for both backends.
         return " ".join(parts)

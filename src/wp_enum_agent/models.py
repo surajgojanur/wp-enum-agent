@@ -112,7 +112,10 @@ class Report:
     rest_state: str | None = None  # "open" | "blocked" | "absent" | None
     wp_version: str | None = None
     permalinks: str | None = None  # "pretty" | "plain" | None
+    xmlrpc_enabled: bool | None = None
+    xmlrpc_multicall: bool | None = None
     techniques_used: list[str] = field(default_factory=list)
+    detections: list[dict[str, Any]] = field(default_factory=list)
     users: list[User] = field(default_factory=list)
     bruteforce: BruteforceResult = field(default_factory=BruteforceResult)
     summary: str = ""
@@ -171,7 +174,10 @@ class Report:
             "rest_state": self.rest_state,
             "wp_version": self.wp_version,
             "permalinks": self.permalinks,
+            "xmlrpc_enabled": self.xmlrpc_enabled,
+            "xmlrpc_multicall": self.xmlrpc_multicall,
             "techniques_used": self.techniques_used,
+            "detections": self.detections,
             "users": [u.to_dict() for u in self.users],
             "bruteforce": self.bruteforce.to_dict(),
             "summary": self.summary,
