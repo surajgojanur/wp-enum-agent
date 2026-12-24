@@ -12,6 +12,12 @@ interprets unstructured responses and writes the summary; with no key it falls b
 to a deterministic planner that makes the same decisions, so the tool is always
 runnable and every run is reproducible.
 
+## Demo
+
+[![Watch the demo walkthrough](docs/demo-poster.png)](https://github.com/surajgojanur/wp-enum-agent/blob/main/docs/demo.mp4)
+
+▶️ **[Watch the walkthrough](https://github.com/surajgojanur/wp-enum-agent/blob/main/docs/demo.mp4)** — a full run of *enumerate → confirm → exploit*: the no-key deterministic run, a real model driving the loop, the login-oracle confirmation, the honest limitations, the green CI, and the 48-test suite. *(Click the poster above, or [download the MP4](docs/demo.mp4).)*
+
 > **Authorised use only.** This tool performs active enumeration and a login
 > brute-force. Only ever point it at a WordPress instance you own or have explicit
 > written permission to test. A ready-made, intentionally-vulnerable target is
