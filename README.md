@@ -27,13 +27,16 @@ plain, author archives may redirect or render, XML-RPC may be on or off. A human
 pentester probes, reads the response, and decides the next move from what they just
 saw. This tool models exactly that loop:
 
+```mermaid
+flowchart LR
+    FP["fingerprint"] --> P{{"plan (LLM)"}}
+    P --> E["execute technique"]
+    E --> M["merge → report"]
+    M -->|repeat until done| P
+    P -->|finish| D["detections"] --> SUM["AI summary"]
 ```
-fingerprint ─▶ ┌─────────────────────────────────────────────┐ ─▶ detections ─▶ summary
-               │  plan (LLM) → execute → merge into report    │
-               │        ▲                        │            │
-               │        └──── repeat until done ─┘            │
-               └─────────────────────────────────────────────┘
-```
+
+> Full component, agent-loop and decision-pivot diagrams: **[docs/architecture.md](docs/architecture.md)**.
 
 The LLM is **load-bearing**, not decorative. It:
 
