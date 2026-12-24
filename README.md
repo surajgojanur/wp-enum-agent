@@ -14,9 +14,13 @@ runnable and every run is reproducible.
 
 ## Demo
 
-[![Watch the demo walkthrough](docs/demo-poster.png)](https://github.com/surajgojanur/wp-enum-agent/blob/main/docs/demo.mp4)
+[![Watch the demo on YouTube](https://img.youtube.com/vi/dEPwY04J45M/maxresdefault.jpg)](https://youtu.be/dEPwY04J45M)
 
-▶️ **[Watch the walkthrough](https://github.com/surajgojanur/wp-enum-agent/blob/main/docs/demo.mp4)** — a full run of *enumerate → confirm → exploit*: the no-key deterministic run, a real model driving the loop, the login-oracle confirmation, the honest limitations, the green CI, and the 48-test suite. *(Click the poster above, or [download the MP4](docs/demo.mp4).)*
+▶️ **Watch the walkthrough** — a full run of *enumerate → confirm → exploit*: the no-key deterministic run, a real model driving the loop, the login-oracle confirmation, the honest limitations, the green CI, and the 48-test suite.
+
+- **YouTube:** https://youtu.be/dEPwY04J45M
+- **Google Drive:** https://drive.google.com/file/d/1A2CQXqhqqOLGh-kgmwgj_ZtRduFuv_oj/view?usp=sharing
+- **In-repo copy:** [`docs/demo.mp4`](docs/demo.mp4)
 
 > **Authorised use only.** This tool performs active enumeration and a login
 > brute-force. Only ever point it at a WordPress instance you own or have explicit
